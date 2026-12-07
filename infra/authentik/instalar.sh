@@ -12,7 +12,7 @@ usermod -aG docker growvia || true
 
 mkdir -p /opt/authentik/respaldos
 cd /opt/authentik
-[ -f docker-compose.yml ] || curl -fsSLo docker-compose.yml https://docs.goauthentik.io/docker-compose.yml
+[ -f compose.yml ] || curl -fsSLo compose.yml https://docs.goauthentik.io/compose.yml
 if [ ! -f .env ]; then
   # Secretos generados en el servidor: nunca pasan por el chat ni por el repositorio
   {
