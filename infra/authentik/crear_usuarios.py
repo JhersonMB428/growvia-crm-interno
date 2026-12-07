@@ -12,7 +12,8 @@ usuarios.csv (con encabezado): correo,nombre,grupo
   - correo: el MISMO que tiene la persona en el CRM
   - grupo: Comercial, Supervisor, Gerencia o Soporte TI
 
-A cada usuario nuevo se le pone una contraseña inicial aleatoria. Quedan en claves_iniciales.csv
+A cada usuario nuevo se le pone una contraseña inicial aleatoria, que debe cambiar en su primer ingreso
+(atributo reset_password). Quedan en claves_iniciales.csv
 (solo lectura para ti) para entregarlas en persona; bórralo después: rm claves_iniciales.csv
 Si el correo ya existe en Authentik, no se toca. Solo usa la librería estándar de Python.
 """
@@ -69,7 +70,9 @@ def main():
             continue
         u = api('POST', '/core/users/', {
             'username': correo, 'name': nombre, 'email': correo, 'is_active': True,
-            'type': 'internal', 'groups': [grupos[grupo]], 'path': 'users'})
+            'type': 'internal', 'groups': [grupos[grupo]], 'path': 'users',
+            # Authentik le pedirá cambiar la contraseña en su primer ingreso (ver README, "Cambio de contraseña")
+            'attributes': {'reset_password': True}})
         c = clave()
         api('POST', f'/core/users/{u["pk"]}/set_password/', {'password': c})
         nuevos.append((correo, nombre, c))

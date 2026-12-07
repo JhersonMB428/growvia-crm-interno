@@ -86,3 +86,29 @@ Para volver a mostrar el ingreso con contraseña a todos: `--set-env-vars LOGIN_
 ## 7. Respaldos
 
 Cada día a las 02:30 se guardan la base y el `.env` en `/opt/authentik/respaldos`, con 14 días de retención. Falta copiarlos fuera de la VM, a una Storage Account. Prueba la restauración cada trimestre.
+
+## 8. Cambio de contraseña obligatorio en el primer ingreso
+
+`crear_usuarios.py` marca a cada usuario nuevo con el atributo `reset_password: true`. Para que Authentik pida la contraseña nueva:
+
+1. **Personalización → Políticas → Crear → Expression Policy**, nombre `reset_password_check`:
+   ```python
+   usuario = request.context.get("pending_user")
+   return bool(usuario and usuario.attributes.get("reset_password", False))
+   ```
+2. Otra **Expression Policy**, nombre `reset_password_update`:
+   ```python
+   usuario = request.context.get("pending_user")
+   if usuario and usuario.attributes.get("reset_password", False):
+       usuario.attributes["reset_password"] = False
+       usuario.save()
+       return True
+   return False
+   ```
+3. **Flujos → `default-authentication-flow` → Vinculaciones de etapas:**
+   - Crear una etapa **Prompt** llamada `Cambio de clave obligatorio`, con los campos `default-password-change-field-password` y `default-password-change-field-password-repeat` y la política de validación `default-password-change-password-policy`. Orden **25**.
+   - Crear una etapa **User Write** llamada `Cambio de clave guardar`, con los valores por defecto. Orden **26**.
+   - Las dos deben quedar después de la etapa de contraseña y antes de la de MFA. Revisa los números de orden de esas dos y ajusta si hace falta.
+4. En la vinculación de la etapa Prompt, agrega la política `reset_password_check`. En la de User Write, agrega `reset_password_update`.
+
+Para pedir el cambio a un usuario creado a mano: **Directorio → Usuarios → Editar → Atributos**, agrega `reset_password: true`.
