@@ -9,3 +9,6 @@ coverage/
 .idea/
 *.tsbuildinfo
 almacen/
+# Listas de usuarios y claves iniciales de Authentik: nunca al repositorio
+infra/authentik/usuarios.csv
+infra/authentik/claves_iniciales.csv
