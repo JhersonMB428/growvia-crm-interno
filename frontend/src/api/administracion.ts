@@ -63,6 +63,7 @@ export const TEXTO_PARAMETRO: Record<string, string> = {
   dias_bloqueo_rechazo: 'Días bloqueada tras “No interesado”',
   horas_aviso_liberacion: 'Horas de aviso antes de liberar una empresa',
   segundos_minimos_ficha: 'Segundos mínimos en la ficha por llamada',
+  minutos_inactividad_sesion: 'Minutos sin uso para cerrar la sesión',
   limite_toma_repositorio: 'Empresas que un asesor puede tomar del repositorio',
   max_correcciones_venta: 'Correcciones permitidas por venta observada',
   minutos_recordatorio_defecto: 'Minutos de recordatorio para usuarios nuevos',
