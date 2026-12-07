@@ -14,7 +14,7 @@ const EVENTO_LOGOUT = 'http://schemas.openid.net/event/backchannel-logout';
 interface Inicio { tipo: 'sso-inicio'; state: string; nonce: string; verificador: string }
 
 /** Resultado de volver de Authentik: a dónde mandar al navegador */
-export type Destino = { ticket: string } | { error: string } | { movil: { permiso: string; pendienteDesde: string | null } };
+export type Destino = { ticket: string; idToken?: string } | { error: string } | { movil: { permiso: string; pendienteDesde: string | null } };
 
 /**
  * Ingreso con el proveedor de identidad de Growvia (Authentik) por OpenID Connect.
@@ -115,8 +115,10 @@ export class SsoService {
     const cliente = await this.obtenerCliente();
     let sub: string;
     let email: string | undefined;
+    let idToken: string | undefined;
     try {
       const tokens = await cliente.callback(this.redirectUri, query, { state: inicio.state, nonce: inicio.nonce, code_verifier: inicio.verificador });
+      idToken = tokens.id_token;
       const claims = tokens.claims();
       sub = claims.sub;
       email = typeof claims.email === 'string' ? claims.email : undefined;
@@ -148,7 +150,7 @@ export class SsoService {
     }
 
     const ticket = await this.jwt.signAsync({ sub: usuario.id, tipo: 'sso-ticket' }, { expiresIn: 60, jwtid: generators.random(16) });
-    return { ticket };
+    return { ticket, idToken };
   }
 
   /** El usuario debe existir en el CRM. La primera vez se vincula por correo; después, por su identificador de Authentik. */
@@ -192,13 +194,22 @@ export class SsoService {
   }
 
   // ───────── 4. Cerrar sesión también en Authentik ─────────
-  async urlSalida() {
+  /**
+   * Authentik exige el id_token del ingreso (id_token_hint) para volver al CRM después de cerrar sesión.
+   * Sin él (por ejemplo, si ya venció la cookie) se cierra igual, pero Authentik muestra su propia pantalla.
+   */
+  async urlSalida(idToken?: string) {
     const destino = `${this.frontend}/login`;
     if (!this.activo) return destino;
     try {
       const cliente = await this.obtenerCliente();
       if (!cliente.issuer.metadata.end_session_endpoint) return destino;
-      return cliente.endSessionUrl({ post_logout_redirect_uri: destino, client_id: cliente.metadata.client_id } as never);
+      const params: Record<string, string> = { client_id: cliente.metadata.client_id };
+      if (idToken) {
+        params.id_token_hint = idToken;
+        params.post_logout_redirect_uri = destino;
+      }
+      return cliente.endSessionUrl(params as never);
     } catch {
       return destino;
     }

@@ -5,6 +5,8 @@ import { Publico } from './decorators/publico.decorator';
 import { SsoService } from './sso.service';
 
 const COOKIE = 'gv_sso';
+/** id_token del ingreso: solo lo lee el servidor al cerrar sesión (Authentik lo exige para volver al CRM) */
+const COOKIE_IDT = 'gv_sso_idt';
 const RUTA_COOKIE = '/api/auth/sso';
 
 function leerCookie(req: Request, nombre: string) {
@@ -48,7 +50,10 @@ export class SsoController {
     let destino: string;
     try {
       const r = await this.sso.callback(query, leerCookie(req, COOKIE), ua, ip);
-      if ('ticket' in r) destino = `/sso#ticket=${encodeURIComponent(r.ticket)}`;
+      if ('ticket' in r) {
+        destino = `/sso#ticket=${encodeURIComponent(r.ticket)}`;
+        if (r.idToken) res.cookie(COOKIE_IDT, r.idToken, { httpOnly: true, secure: enProduccion(), sameSite: 'lax', path: RUTA_COOKIE, maxAge: 24 * 3_600_000 });
+      }
       else if ('movil' in r) destino = `/login#movil=${encodeURIComponent(r.movil.permiso)}${r.movil.pendienteDesde ? `&pendiente=${encodeURIComponent(r.movil.pendienteDesde)}` : ''}`;
       else destino = `/login#sso-error=${encodeURIComponent(r.error)}`;
     } catch (e) {
@@ -70,8 +75,10 @@ export class SsoController {
   /** Cerrar sesión: también se cierra en Authentik y se vuelve al login */
   @Publico()
   @Get('salir')
-  async salir(@Res() res: Response) {
-    res.redirect(302, await this.sso.urlSalida());
+  async salir(@Req() req: Request, @Res() res: Response) {
+    const idToken = leerCookie(req, COOKIE_IDT);
+    res.clearCookie(COOKIE_IDT, { path: RUTA_COOKIE });
+    res.redirect(302, await this.sso.urlSalida(idToken));
   }
 
   /** Authentik avisa (servidor a servidor) que la sesión terminó: se cortan las sesiones del CRM de esa persona */
