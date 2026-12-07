@@ -12,6 +12,7 @@ import { FormNegociacion } from './paginas/negociaciones/FormNegociacion';
 import { Negociaciones } from './paginas/negociaciones/Negociaciones';
 import { InicioPorRol } from './paginas/InicioPorRol';
 import { Login } from './paginas/Login';
+import { Sso } from './paginas/Sso';
 import { Notificaciones } from './paginas/Notificaciones';
 import { InicioAsesor } from './paginas/tableros/InicioAsesor';
 import { Metas } from './paginas/tableros/Metas';
@@ -38,6 +39,7 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<Login />} />
+            <Route path="/sso" element={<Sso />} />
             <Route path="/verificar" element={<Verificar />} />
 
             <Route element={<RutaPrivada><AppLayout /></RutaPrivada>}>

@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import './PantallaAcceso.css';
 
 /** Fondo, logo y mensaje de bienvenida compartidos por el login y la verificación. */
-export function PantallaAcceso({ children }: { children: ReactNode }) {
+/** esquina: control discreto abajo a la derecha (acceso de responsables) */
+export function PantallaAcceso({ children, esquina }: { children: ReactNode; esquina?: ReactNode }) {
   return (
     <div className="acceso">
       <img className="acceso__fondo" src="/img/fondo-login.jpg" alt="" />
@@ -24,7 +25,10 @@ export function PantallaAcceso({ children }: { children: ReactNode }) {
           </section>
           {children}
         </main>
-        <footer className="acceso__pie">© {new Date().getFullYear()} Growvia · Uso interno</footer>
+        <footer className="acceso__pie">
+          <span>© {new Date().getFullYear()} Growvia · Uso interno</span>
+          {esquina}
+        </footer>
       </div>
     </div>
   );

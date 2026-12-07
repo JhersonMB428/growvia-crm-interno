@@ -90,7 +90,7 @@ const IGNORAR = new Set(['POST /notificaciones/leer-todas', 'POST /notificacione
   'POST /empresas/:id/visitas', 'PUT /empresas/visitas/:visitaId']);
 /** Grupos para el filtro de la pantalla */
 export const CATEGORIAS: Record<string, string[]> = {
-  accesos: ['LOGIN', 'LOGIN_FALLIDO', 'CODIGO_FALLIDO', 'LOGIN_BLOQUEADO', 'ACCESO_DENEGADO', 'SESION_MOVIL_CORTADA', 'VISTA_INICIAR', 'VISTA_SALIR', 'ROL_ELEGIR',
+  accesos: ['LOGIN', 'LOGIN_FALLIDO', 'CODIGO_FALLIDO', 'LOGIN_BLOQUEADO', 'ACCESO_DENEGADO', 'SESION_MOVIL_CORTADA', 'SESION_CERRADA_SSO', 'VISTA_INICIAR', 'VISTA_SALIR', 'ROL_ELEGIR',
         'ACCESO_MOVIL_SOLICITAR', 'ACCESO_MOVIL_APROBAR', 'ACCESO_MOVIL_RECHAZAR', 'ACCESO_MOVIL_REVOCAR', 'ACCESO_MOVIL_OTORGAR',
     'CLAVE_CAMBIAR', 'CLAVE_FALLIDA', 'DISPOSITIVO_QUITAR', 'DISPOSITIVOS_QUITAR_TODOS', 'FOTO_CAMBIAR', 'FOTO_QUITAR'],
   empresas: ['EMPRESA_CREAR', 'EMPRESA_TOMAR', 'EMPRESA_MANTENER', 'EMPRESA_LIBERAR', 'EMPRESA_REASIGNAR', 'EMPRESA_CORREGIR', 'CONTACTOS_EDITAR', 'EMPRESA_CONTRATO', 'GESTION_REGISTRAR', 'GESTION_REPROGRAMAR'],
@@ -129,6 +129,13 @@ export class BitacoraService {
       const ip = req.ip;
       const sesion = (req as Request & { usuario?: SesionUsuario }).usuario; // lo pone JwtAuthGuard
       const cuerpo = (req.body ?? {}) as Record<string, unknown>;
+
+      // ── Ingreso con Growvia (Authentik): ya pasó el MFA, no hay código del correo ──
+      if (clave === 'POST /auth/sso/canjear') {
+        const r = respuesta as { usuario?: { id: string } } | undefined;
+        if (estado < 300 && r?.usuario) return await this.registrar(r.usuario.id, 'LOGIN', { ip, detalle: { sso: true } });
+        return;
+      }
 
       // ── Ingreso al CRM ──
       if (clave === 'POST /auth/login' || clave === 'POST /auth/verificar') {

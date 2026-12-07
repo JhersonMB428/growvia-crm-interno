@@ -6,6 +6,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { UsuariosModule } from '../usuarios/usuarios.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { SsoController } from './sso.controller';
+import { SsoService } from './sso.service';
 import { AccesoMovil } from './entities/acceso-movil.entity';
 import { CodigoVerificacion } from './entities/codigo-verificacion.entity';
 import { DispositivoConfiable } from './entities/dispositivo-confiable.entity';
@@ -28,9 +30,10 @@ import { PermisosGuard } from './guards/permisos.guard';
       },
     }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, SsoController],
   providers: [
     AuthService,
+    SsoService,
     // Toda la API exige sesión y revisa permisos, salvo rutas @Publico()
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: PermisosGuard },

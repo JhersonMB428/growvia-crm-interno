@@ -45,8 +45,32 @@ export class AuthService {
     private readonly bitacora: BitacoraService,
   ) {}
 
+  // ───────────────────────── Ingreso con contraseña o solo con Growvia (Authentik) ─────────────────────────
+  /** LOGIN_CON_CLAVE=no apaga el ingreso con contraseña (después del piloto de Authentik) */
+  loginConClave() {
+    return (this.config.get<string>('LOGIN_CON_CLAVE') ?? 'si').trim().toLowerCase() !== 'no';
+  }
+
+  /**
+   * Responsables: siempre pueden entrar con contraseña y código del correo (por si Authentik no está disponible).
+   * Son la cuenta de emergencia de gerencia (CORREOS_EMERGENCIA) y las de soporte (CORREOS_SOPORTE).
+   */
+  esEmergencia(email: string) {
+    const lista = ['CORREOS_EMERGENCIA', 'CORREOS_SOPORTE']
+      .flatMap((v) => (this.config.get<string>(v) ?? '').split(','))
+      .map((c) => c.trim().toLowerCase()).filter(Boolean);
+    return lista.includes(email.trim().toLowerCase());
+  }
+
+  private claveVigente(email: string) {
+    return this.loginConClave() || this.esEmergencia(email);
+  }
+
   // ───────────────────────── 1. Correo + contraseña ─────────────────────────
   async login(dto: LoginDto, userAgent: string, ip: string) {
+    if (!this.claveVigente(dto.email)) {
+      throw new ForbiddenException({ codigo: 'SOLO_SSO', message: 'Ingresa con el botón “Entrar con Growvia”.' });
+    }
     const usuario = await this.usuarios
       .createQueryBuilder('u')
       .addSelect('u.passwordHash')
@@ -149,7 +173,8 @@ export class AuthService {
       rol: { codigo: u.rol.codigo, nombre: u.rol.nombre },
       equipo: u.equipo ? { id: u.equipo.id, nombre: u.equipo.nombre } : null,
       permisos: u.rol.permisos.map((p) => p.codigo).sort(),
-      debeCambiarClave: u.claveTemporal,
+      // Si solo se entra con Growvia, la contraseña del CRM no se usa: no se obliga a cambiarla
+      debeCambiarClave: u.claveTemporal && this.claveVigente(u.email),
       guiaVista: !!u.guiaVistaAt,
       /** Cambia cada vez que se cambia la foto (null = sin foto) */
       fotoVersion: u.fotoAt ? u.fotoAt.getTime() : null,
@@ -318,7 +343,7 @@ export class AuthService {
     );
   }
 
-  private async exigirAccesoMovil(usuarioId: string) {
+  async exigirAccesoMovil(usuarioId: string) {
     const ahora = new Date();
     const vigente = await this.accesos.findOne({
       where: { usuarioId, estado: 'APROBADA', desde: LessThanOrEqual(ahora), hasta: MoreThan(ahora) },

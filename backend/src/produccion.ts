@@ -19,6 +19,11 @@ export function revisarConfiguracion() {
   if (!e.FRONTEND_URL?.startsWith('https://')) faltan.push('FRONTEND_URL (con https://)');
   for (const v of ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS']) if (!e[v]) faltan.push(`${v} (sin correo no llegan los códigos de ingreso)`);
   if (!e.AZURE_STORAGE_CONNECTION_STRING) faltan.push('AZURE_STORAGE_CONNECTION_STRING (sin esto los expedientes se pierden al reiniciar)');
+  // Si se apaga el ingreso con contraseña, Authentik tiene que estar configurado (si no, solo entraría la cuenta de emergencia)
+  if ((e.LOGIN_CON_CLAVE ?? '').trim().toLowerCase() === 'no') {
+    for (const v of ['OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET']) if (!e[v]) faltan.push(`${v} (LOGIN_CON_CLAVE=no exige el ingreso con Growvia)`);
+    if (!e.CORREOS_EMERGENCIA && !e.CORREOS_SOPORTE) faltan.push('CORREOS_EMERGENCIA o CORREOS_SOPORTE (cuentas que entran con contraseña si Authentik no responde)');
+  }
   if (faltan.length) throw new Error(`Faltan variables de entorno para producción:\n - ${faltan.join('\n - ')}`);
 }
 

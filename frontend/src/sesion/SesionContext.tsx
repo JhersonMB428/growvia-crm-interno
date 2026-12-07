@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, token } from '../api/cliente';
+import { CLAVE_SSO, ssoApi } from '../api/sso';
 import type { Usuario } from './tipos';
 
 interface Sesion {
@@ -13,6 +14,13 @@ interface Sesion {
 }
 
 const Contexto = createContext<Sesion | null>(null);
+
+/** Si la sesión vino de Growvia (Authentik), al salir también se cierra allá: así nadie entra con la sesión de otro */
+function salirDeGrowvia() {
+  if (!sessionStorage.getItem(CLAVE_SSO)) return;
+  sessionStorage.removeItem(CLAVE_SSO);
+  ssoApi.salir();
+}
 
 export function SesionProvider({ children }: { children: ReactNode }) {
   const [usuario, setUsuario] = useState<Usuario | null>(null);
@@ -29,12 +37,12 @@ export function SesionProvider({ children }: { children: ReactNode }) {
 
   // Si la API corta la sesión (venció o se retiró el acceso del celular), se vuelve al login
   useEffect(() => {
-    const terminar = () => setUsuario(null);
+    const terminar = () => { setUsuario(null); salirDeGrowvia(); };
     window.addEventListener('gv-sesion-terminada', terminar);
     return () => window.removeEventListener('gv-sesion-terminada', terminar);
   }, []);
   const iniciar = useCallback((t: string, u: Usuario) => { token.guardar(t); setUsuario(u); }, []);
-  const cerrar = useCallback(() => { token.borrar(); setUsuario(null); }, []);
+  const cerrar = useCallback(() => { token.borrar(); setUsuario(null); salirDeGrowvia(); }, []);
   const puede = useCallback((p: string) => !!usuario?.permisos.includes(p), [usuario]);
   const actualizar = useCallback((cambios: Partial<Usuario>) => setUsuario((u) => (u ? { ...u, ...cambios } : u)), []);
 

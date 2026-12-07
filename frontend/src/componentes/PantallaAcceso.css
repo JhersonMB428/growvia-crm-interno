@@ -38,3 +38,16 @@
   .acceso__bienvenida { display: none; }
   .tarjeta-acceso { padding: 28px 22px; flex-basis: 100%; }
 }
+
+/* Ingreso con Growvia (Authentik): la contraseña pasa a segundo plano */
+.tarjeta-acceso .boton-contorno { background: transparent; color: var(--crema, #f4f1e6); border: 1.5px solid rgba(199, 225, 150, 0.7); }
+.tarjeta-acceso .boton-contorno:hover:not(:disabled) { background: rgba(199, 225, 150, 0.12); }
+.tarjeta-acceso .boton-contorno:disabled { background: transparent; color: rgba(255, 255, 255, 0.45); border-color: rgba(199, 225, 150, 0.3); }
+.separador-acceso { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 13px; color: rgba(255, 255, 255, 0.65); }
+.separador-acceso::before, .separador-acceso::after { content: ''; flex: 1; height: 1px; background: rgba(255, 255, 255, 0.2); }
+
+/* Acceso de responsables: casi invisible, abajo a la derecha */
+.acceso__pie { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.acceso__esquina { background: none; border: 0; padding: 6px; margin: -6px; color: rgba(255, 255, 255, 0.14); cursor: default; line-height: 0; border-radius: 6px; }
+.acceso__esquina:hover, .acceso__esquina[aria-pressed='true'] { color: rgba(255, 255, 255, 0.4); }
+.acceso__esquina:focus-visible { outline: 2px solid var(--crema); color: rgba(255, 255, 255, 0.6); }
