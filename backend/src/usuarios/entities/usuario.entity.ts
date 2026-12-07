@@ -60,6 +60,10 @@ export class Usuario {
   @Column({ name: 'foto_at', type: 'timestamptz', nullable: true })
   fotoAt: Date | null;
 
+  /** Identificador en Authentik (ingreso con Growvia); se vincula en el primer ingreso */
+  @Column({ name: 'sso_sub', type: 'varchar', length: 255, nullable: true, select: false })
+  ssoSub!: string | null;
+
   @Column({ name: 'creado_por', type: 'uuid', nullable: true })
   creadoPor: string | null;
 

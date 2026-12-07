@@ -51,6 +51,7 @@ export const bitacoraApi = {
 export const TEXTO_ACCION: Record<string, string> = {
   LOGIN: 'Ingresó al CRM', LOGIN_FALLIDO: 'Contraseña incorrecta', CODIGO_FALLIDO: 'Código de verificación incorrecto',
   LOGIN_BLOQUEADO: 'Ingreso bloqueado', ACCESO_DENEGADO: 'Intentó entrar sin permiso',
+  SESION_CERRADA_SSO: 'Growvia cerró sus sesiones del CRM',
   VISTA_INICIAR: 'Vio el CRM como otro usuario (soporte)', VISTA_SALIR: 'Volvió a su cuenta (soporte)',
   EMPRESA_CREAR: 'Registró una empresa', EMPRESA_TOMAR: 'Tomó una empresa', EMPRESA_REASIGNAR: 'Reasignó una empresa',
   EMPRESA_MANTENER: 'Mantuvo una empresa 24 h más', EMPRESA_LIBERAR: 'Devolvió una empresa al repositorio',

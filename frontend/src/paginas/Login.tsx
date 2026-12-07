@@ -3,6 +3,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { accesosMovilApi, DURACIONES } from '../api/accesosMovil';
 import { api, CLAVE_SALIDA, ErrorApi } from '../api/cliente';
 import { PantallaAcceso } from '../componentes/PantallaAcceso';
+import { leerFragmento, limpiarFragmento, ssoApi, type EstadoSso } from '../api/sso';
 import { huellaDelEquipo } from '../sesion/huella';
 import { useSesion } from '../sesion/SesionContext';
 import type { RespuestaLogin } from '../sesion/tipos';
@@ -18,12 +19,21 @@ export function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [verClave, setVerClave] = useState(false);
-  const [error, setError] = useState('');
+  // Al volver de Growvia con un problema (sin acceso, celular sin permiso...) llega en el fragmento (#)
+  const [regreso] = useState(leerFragmento);
+  const [error, setError] = useState(() => regreso.get('sso-error') ?? '');
   const [enviando, setEnviando] = useState(false);
-  const [bloqueo, setBloqueo] = useState<Bloqueo | null>(null);
+  const [bloqueo, setBloqueo] = useState<Bloqueo | null>(() => (regreso.get('movil') ? { permiso: regreso.get('movil')!, pendienteDesde: regreso.get('pendiente') } : null));
+  useEffect(limpiarFragmento, []);
   // Por qué se cerró la sesión anterior (venció, se retiró el acceso del celular...)
   const [salida] = useState(() => sessionStorage.getItem(CLAVE_SALIDA));
   useEffect(() => { sessionStorage.removeItem(CLAVE_SALIDA); }, []);
+
+  // Ingreso con Growvia (Authentik): si está activo y si todavía se puede entrar con contraseña
+  const [sso, setSso] = useState<EstadoSso | null>(null);
+  const [emergencia, setEmergencia] = useState(false);
+  useEffect(() => { ssoApi.estado().then(setSso).catch(() => setSso({ activo: false, nombre: '', conClave: true })); }, []);
+  const conClave = !sso || sso.conClave || !sso.activo || emergencia;
 
   if (usuario) return <Navigate to="/" replace />;
 
@@ -63,6 +73,14 @@ export function Login() {
           <p className="subtitulo">Ingresa con tu correo corporativo</p>
         </div>
         {salida && <div className="alerta" role="alert">{salida}</div>}
+        {sso?.activo && (
+          <>
+            <button type="button" className="boton" onClick={ssoApi.entrar}>Entrar con {sso.nombre}</button>
+            {sso.conClave && <p className="separador-acceso"><span>o con tu contraseña del CRM</span></p>}
+          </>
+        )}
+        {!conClave && error && <div className="alerta" role="alert">{error}</div>}
+        {conClave && (
         <form onSubmit={ingresar} noValidate>
           <div className="campo">
             <label htmlFor="correo" className="etiqueta">Correo</label>
@@ -86,10 +104,16 @@ export function Login() {
             </div>
           </div>
           {error && <div className="alerta" role="alert">{error}</div>}
-          <button type="submit" className="boton" disabled={enviando || !email || !password}>
+          <button type="submit" className={sso?.activo ? 'boton boton-contorno' : 'boton'} disabled={enviando || !email || !password}>
             {enviando ? 'Ingresando…' : 'Ingresar'}
           </button>
         </form>
+        )}
+        {sso?.activo && !sso.conClave && (
+          <button type="button" className="boton-texto" style={{ alignSelf: 'center' }} onClick={() => { setEmergencia(!emergencia); setError(''); }}>
+            {emergencia ? 'Ocultar el ingreso con contraseña' : 'Cuenta de emergencia'}
+          </button>
+        )}
         <p style={{ textAlign: 'center', fontSize: 14, color: 'rgba(255,255,255,0.72)' }}>
           ¿No tienes acceso? Solicítalo a tu supervisor.
         </p>
