@@ -14,14 +14,21 @@ az vm create -g growvia-auth-rg -n growvia-auth --image Ubuntu2404 --size Standa
   --os-disk-size-gb 32 --custom-data cloud-init.yaml
 az vm open-port -g growvia-auth-rg -n growvia-auth --port 80,443 --priority 1010
 
-# SSH solo desde tu IP (cámbiala si te conectas desde otro lugar)
-MI_IP=$(curl -s https://ifconfig.me)
-az network nsg rule update -g growvia-auth-rg --nsg-name growvia-authNSG -n default-allow-ssh --source-address-prefixes "$MI_IP"
+# Sin SSH abierto: se administra con az vm run-command
+az network nsg rule delete -g growvia-auth-rg --nsg-name growvia-authNSG -n default-allow-ssh
 
 az vm show -d -g growvia-auth-rg -n growvia-auth --query publicIps -o tsv   # IP pública
 ```
 
-La llave SSH queda en `~/.ssh` de Cloud Shell. Descárgala y guárdala con las credenciales de TI: Cloud Shell es temporal.
+No se deja SSH abierto: los comandos en la VM se ejecutan con `az vm run-command` desde Cloud Shell.
+
+Si la VM se creó sin la configuración (por ejemplo, `/opt/authentik` no existe), instálala o repárala con:
+
+```bash
+az vm run-command invoke -g growvia-auth-rg -n growvia-auth --command-id RunShellScript --scripts @instalar.sh
+```
+
+`cloud-init.yaml` e `instalar.sh` deben tener solo caracteres ASCII (sin tildes): Azure rechaza el custom data con otros caracteres.
 
 ## 2. DNS (cPanel de growvia.global → Zone Editor)
 
@@ -32,11 +39,16 @@ Registro **A**: `auth` → IP pública de la VM. Caddy pide el certificado solo 
 1. Espera unos 5 minutos y abre `https://auth.growvia.global/if/flow/initial-setup/` (con la `/` final).
 2. Crea el administrador (`akadmin`) y luego un segundo administrador con cuenta propia.
 
-Si algo no levanta: `ssh growvia@<IP>`, luego `sudo cloud-init status --long`, `cd /opt/authentik && sudo docker compose ps` y `sudo journalctl -u caddy -n 50`.
+Si algo no levanta:
+
+```bash
+az vm run-command invoke -g growvia-auth-rg -n growvia-auth --command-id RunShellScript \
+  --scripts "cd /opt/authentik && docker compose ps; journalctl -u caddy -n 30 --no-pager"
+```
 
 ## 4. Correo saliente
 
-En la VM: `sudo nano /opt/authentik/.env`, agrega las variables `AUTHENTIK_EMAIL__*` (host, puerto, usuario, contraseña y remitente) y ejecuta `sudo docker compose up -d`.
+En la VM (con `az vm run-command`), agrega a `/opt/authentik/.env` las variables `AUTHENTIK_EMAIL__*` (host, puerto, usuario, contraseña y remitente) y ejecuta `sudo docker compose up -d`.
 
 ## 5. Configuración para el CRM (panel de Authentik)
 

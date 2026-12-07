@@ -1,4 +1,5 @@
 #cloud-config
+# IMPORTANTE: solo caracteres ASCII (sin tildes); Azure rechaza el archivo si tiene otros
 # Servidor de Authentik (auth.growvia.global) para el ingreso con Growvia.
 # Se usa al crear la VM: az vm create ... --custom-data cloud-init.yaml (ver README.md)
 package_update: true
@@ -12,7 +13,7 @@ write_files:
       auth.growvia.global {
         reverse_proxy localhost:9000
       }
-  # Respaldo diario a las 07:30 UTC (02:30 de Lima); se guardan 14 días
+  # Respaldo diario a las 07:30 UTC (02:30 de Lima); se guardan 14 dias
   - path: /etc/cron.d/authentik-respaldo
     content: |
       30 7 * * * root /opt/authentik/respaldo.sh >> /var/log/authentik-respaldo.log 2>&1
