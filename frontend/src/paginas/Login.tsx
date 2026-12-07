@@ -65,15 +65,26 @@ export function Login() {
 
   if (bloqueo) return <PantallaAcceso><SolicitudCelular bloqueo={bloqueo} onVolver={() => { setBloqueo(null); setPassword(''); }} /></PantallaAcceso>;
 
+  // Solo con Growvia: el ingreso con contraseña queda en un punto discreto de la esquina, para los responsables
+  const soloGrowvia = !!sso?.activo && !sso.conClave;
+  const esquina = soloGrowvia ? (
+    <button type="button" className="acceso__esquina" aria-label="Acceso de responsables" title=""
+      aria-pressed={emergencia} onClick={() => { setEmergencia(!emergencia); setError(''); }}>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+        <circle cx="8" cy="15" r="4" /><path d="M10.8 12.2 20 3M17 6l3 3M14 9l2 2" />
+      </svg>
+    </button>
+  ) : undefined;
+
   return (
-    <PantallaAcceso>
+    <PantallaAcceso esquina={esquina}>
       <section aria-labelledby="titulo-login" className="tarjeta-acceso vidrio">
         <div>
-          <h2 id="titulo-login">Iniciar sesión</h2>
-          <p className="subtitulo">Ingresa con tu correo corporativo</p>
+          <h2 id="titulo-login">{emergencia && soloGrowvia ? 'Acceso de responsables' : 'Iniciar sesión'}</h2>
+          <p className="subtitulo">{emergencia && soloGrowvia ? 'Correo, contraseña y código del correo' : soloGrowvia ? 'Ingresa con tu cuenta de Growvia' : 'Ingresa con tu correo corporativo'}</p>
         </div>
         {salida && <div className="alerta" role="alert">{salida}</div>}
-        {sso?.activo && (
+        {sso?.activo && !(soloGrowvia && emergencia) && (
           <>
             <button type="button" className="boton" onClick={ssoApi.entrar}>Entrar con {sso.nombre}</button>
             {sso.conClave && <p className="separador-acceso"><span>o con tu contraseña del CRM</span></p>}
@@ -104,16 +115,17 @@ export function Login() {
             </div>
           </div>
           {error && <div className="alerta" role="alert">{error}</div>}
-          <button type="submit" className={sso?.activo ? 'boton boton-contorno' : 'boton'} disabled={enviando || !email || !password}>
+          <button type="submit" className={sso?.activo && !soloGrowvia ? 'boton boton-contorno' : 'boton'} disabled={enviando || !email || !password}>
             {enviando ? 'Ingresando…' : 'Ingresar'}
           </button>
         </form>
         )}
-        {sso?.activo && !sso.conClave && (
-          <button type="button" className="boton-texto" style={{ alignSelf: 'center' }} onClick={() => { setEmergencia(!emergencia); setError(''); }}>
-            {emergencia ? 'Ocultar el ingreso con contraseña' : 'Cuenta de emergencia'}
+        {soloGrowvia && emergencia && (
+          <button type="button" className="boton-texto" style={{ alignSelf: 'center' }} onClick={() => { setEmergencia(false); setError(''); }}>
+            ← Volver a Entrar con {sso!.nombre}
           </button>
         )}
+
         <p style={{ textAlign: 'center', fontSize: 14, color: 'rgba(255,255,255,0.72)' }}>
           ¿No tienes acceso? Solicítalo a tu supervisor.
         </p>

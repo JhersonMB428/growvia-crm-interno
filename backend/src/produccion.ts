@@ -22,7 +22,7 @@ export function revisarConfiguracion() {
   // Si se apaga el ingreso con contraseña, Authentik tiene que estar configurado (si no, solo entraría la cuenta de emergencia)
   if ((e.LOGIN_CON_CLAVE ?? '').trim().toLowerCase() === 'no') {
     for (const v of ['OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET']) if (!e[v]) faltan.push(`${v} (LOGIN_CON_CLAVE=no exige el ingreso con Growvia)`);
-    if (!e.CORREOS_EMERGENCIA) faltan.push('CORREOS_EMERGENCIA (cuenta que entra con contraseña si Authentik no responde)');
+    if (!e.CORREOS_EMERGENCIA && !e.CORREOS_SOPORTE) faltan.push('CORREOS_EMERGENCIA o CORREOS_SOPORTE (cuentas que entran con contraseña si Authentik no responde)');
   }
   if (faltan.length) throw new Error(`Faltan variables de entorno para producción:\n - ${faltan.join('\n - ')}`);
 }

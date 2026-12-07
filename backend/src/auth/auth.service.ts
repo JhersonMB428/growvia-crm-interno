@@ -51,9 +51,14 @@ export class AuthService {
     return (this.config.get<string>('LOGIN_CON_CLAVE') ?? 'si').trim().toLowerCase() !== 'no';
   }
 
-  /** Cuentas de emergencia: siempre pueden entrar con contraseña (por si Authentik no está disponible) */
+  /**
+   * Responsables: siempre pueden entrar con contraseña y código del correo (por si Authentik no está disponible).
+   * Son la cuenta de emergencia de gerencia (CORREOS_EMERGENCIA) y las de soporte (CORREOS_SOPORTE).
+   */
   esEmergencia(email: string) {
-    const lista = (this.config.get<string>('CORREOS_EMERGENCIA') ?? '').split(',').map((c) => c.trim().toLowerCase()).filter(Boolean);
+    const lista = ['CORREOS_EMERGENCIA', 'CORREOS_SOPORTE']
+      .flatMap((v) => (this.config.get<string>(v) ?? '').split(','))
+      .map((c) => c.trim().toLowerCase()).filter(Boolean);
     return lista.includes(email.trim().toLowerCase());
   }
 
