@@ -58,8 +58,8 @@ export default function App() {
               <Route path="/negociaciones/:id" element={<FichaNegociacion />} />
               <Route path="/repositorio" element={<Repositorio />} />
               <Route path="/metas" element={<RutaPrivada roles={['SUPERVISOR', 'GERENTE']}><Metas /></RutaPrivada>} />
-              <Route path="/bases" element={<RutaPrivada roles={['SUPERVISOR', 'GERENTE']}><Bases /></RutaPrivada>} />
-              <Route path="/bases/:id" element={<RutaPrivada roles={['SUPERVISOR', 'GERENTE']}><DetalleBase /></RutaPrivada>} />
+              <Route path="/bases" element={<RutaPrivada roles={['SUPERVISOR', 'GERENTE', 'ADMIN']}><Bases /></RutaPrivada>} />
+              <Route path="/bases/:id" element={<RutaPrivada roles={['SUPERVISOR', 'GERENTE', 'ADMIN']}><DetalleBase /></RutaPrivada>} />
               {/* Supervisor */}
               <Route path="/equipo" element={<RutaPrivada roles={['SUPERVISOR']}><MiEquipo /></RutaPrivada>} />
               {/* Gerencia */}

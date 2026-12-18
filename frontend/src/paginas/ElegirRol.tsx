@@ -9,7 +9,7 @@ import type { Usuario } from '../sesion/tipos';
 type Rol = Usuario['rol']['codigo'];
 
 const ROLES: { rol: Rol; nombre: string; texto: string; conEquipo?: boolean }[] = [
-  { rol: 'ADMIN', nombre: 'Administrador del sistema', texto: 'Usuarios, equipos, parámetros y bitácora.' },
+  { rol: 'ADMIN', nombre: 'Administrador del sistema', texto: 'Usuarios, equipos, parámetros, bases y bitácora.' },
   { rol: 'GERENTE', nombre: 'Gerente de ventas', texto: 'Resumen general, metas, bases, reportes y exportación.' },
   { rol: 'SUPERVISOR', nombre: 'Supervisor', texto: 'Su equipo: ranking, alertas, aprobaciones y bases.', conEquipo: true },
   { rol: 'BACKOFFICE', nombre: 'Back office', texto: 'Ventas cerradas y mantenimiento de datos de empresas.' },
