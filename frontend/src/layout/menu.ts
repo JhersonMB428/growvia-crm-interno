@@ -77,6 +77,7 @@ export const MENU_POR_ROL: Record<Rol, ItemMenu[]> = {
     I('/usuarios', 'Administración', 'admin'),
     I('/trazabilidad', 'Trazabilidad', 'trazabilidad'),
     I('/repositorio', 'Empresas', 'empresas'),
+    I('/bases', 'Cargar base', 'base'),
     I('/bitacora', 'Bitácora', 'bitacora'),
   ],
 };
