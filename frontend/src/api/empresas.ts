@@ -26,6 +26,8 @@ export interface EmpresaResumen {
   /** Líneas que tiene hoy con su operador actual */
   lineasActuales: number | null;
   operadorActual: string | null;
+  /** Todos sus operadores con sus líneas: "Claro 10 · Movistar 5" */
+  operadores?: string | null;
   /** Tiene la estructura completa: representante con DNI, teléfono y correo, ubicación, líneas y operador */
   datosCompletos: boolean;
   /** Qué le falta para tener la estructura completa (vacío = completa) */
@@ -58,13 +60,19 @@ export const ESTADOS_MEDIO: { valor: EstadoMedio; texto: string }[] = [
 /** Datos de una persona para agregarla o editarla */
 export interface PersonaNueva { nombre: string; cargo?: string; celular?: string; correo?: string; dni?: string; decisor?: boolean; nota?: string }
 
+export interface OperadorEmpresa { operadorId: number; operador?: string; lineas: number | null }
+
 export interface EmpresaDetalle extends EmpresaResumen {
   libre: boolean;
   contactos: Contacto[] | null; // null = no tiene permiso para verlos
   medios?: Medio[];
   historial: { motivo: string; fecha: string; asesorAnterior: string | null; asesorNuevo: string | null; hechoPor: string }[] | null;
   /** Contrato con su operador actual (null = no tiene permiso para verlo) */
-  contratoActual?: { operadorId: number | null; operador: string | null; fin: string | null; dias: number | null; lineas: number | null } | null;
+  contratoActual?: {
+    operadorId: number | null; operador: string | null; fin: string | null; dias: number | null; lineas: number | null;
+    /** Puede tener líneas con varios operadores */
+    operadores: OperadorEmpresa[];
+  } | null;
   puedeEditar: boolean;
   /** Ya usó "Mantener 24 h más" desde su última gestión */
   prorrogada?: boolean;
@@ -111,8 +119,8 @@ export const empresasApi = {
   /** Gerencia y admin: asesores activos para reasignar */
   asesores: () => api<{ id: string; nombre: string; equipo: string | null }[]>('/empresas/asesores'),
   reasignar: (id: string, asesorId: string) => api<EmpresaDetalle>(`/empresas/${id}/reasignar`, { metodo: 'POST', cuerpo: { asesorId } }),
-  guardarContratoActual: (id: string, operadorId: number | null, finContrato: string | null, lineas: number | null) =>
-    api<EmpresaDetalle>(`/empresas/${id}/contrato-actual`, { metodo: 'PUT', cuerpo: { operadorId, finContrato, lineas } }),
+  guardarContratoActual: (id: string, operadores: { operadorId: number; lineas: number | null }[], finContrato: string | null, lineas: number | null) =>
+    api<EmpresaDetalle>(`/empresas/${id}/contrato-actual`, { metodo: 'PUT', cuerpo: { operadores, finContrato, lineas } }),
   /** Suma 24 h al plazo (una vez hasta la siguiente gestión) */
   mantener: (id: string) => api<{ retencionHasta: string }>(`/empresas/${id}/mantener`, { metodo: 'POST' }),
   /** Devuelve la empresa al repositorio */

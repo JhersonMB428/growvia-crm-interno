@@ -246,66 +246,123 @@ export function FichaEmpresa() {
 }
 
 
-/** Operador actual y cantidad de líneas que tiene hoy (estructura de Ann): dicen si vale la pena llamar primero */
+/**
+ * Operadores con los que la empresa tiene líneas hoy y cuántas con cada uno (estructura de Ann).
+ * Puede tener varios: 10 con Claro y 5 con Movistar. El total se suma solo.
+ */
 function OperadorLineas({ e, editable, onGuardado }: { e: EmpresaDetalle; editable: boolean; onGuardado: (d: EmpresaDetalle) => void }) {
   const c = e.contratoActual!;
+  const lista = c.operadores ?? [];
+  type Fila = { operadorId: number | ''; lineas: string };
   const [editando, setEditando] = useState(false);
-  const [operadores, setOperadores] = useState<Operador[]>([]);
-  const [operadorId, setOperadorId] = useState<number | ''>(c.operadorId ?? '');
-  const [lineas, setLineas] = useState(c.lineas === null ? '' : String(c.lineas));
+  const [catalogo, setCatalogo] = useState<Operador[]>([]);
+  const [filas, setFilas] = useState<Fila[]>([]);
+  // Total escrito a mano: solo cuando no se sabe con qué operador está, o no se sabe cuántas tiene con cada uno
+  const [total, setTotal] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
 
+  const conCantidad = filas.some((f) => f.lineas !== '');
+  const suma = filas.reduce((t, f) => t + (f.lineas === '' ? 0 : Number(f.lineas)), 0);
+
   function abrir() {
-    setOperadorId(c.operadorId ?? ''); setLineas(c.lineas === null ? '' : String(c.lineas)); setError(''); setEditando(true);
-    if (!operadores.length) negociacionesApi.catalogos().then((k) => setOperadores(k.operadores)).catch(() => undefined);
+    setFilas(lista.length ? lista.map((o) => ({ operadorId: o.operadorId, lineas: o.lineas === null ? '' : String(o.lineas) })) : [{ operadorId: '', lineas: '' }]);
+    setTotal(c.lineas === null ? '' : String(c.lineas));
+    setError(''); setEditando(true);
+    if (!catalogo.length) negociacionesApi.catalogos().then((k) => setCatalogo(k.operadores)).catch(() => undefined);
   }
 
+  const cambiar = (i: number, cambio: Partial<Fila>) => setFilas((fs) => fs.map((f, j) => (j === i ? { ...f, ...cambio } : f)));
+
   async function guardar() {
+    const elegidas = filas.filter((f) => f.operadorId !== '');
+    const ids = elegidas.map((f) => f.operadorId);
+    if (new Set(ids).size !== ids.length) { setError('Elegiste el mismo operador dos veces: deja una sola fila con todas sus líneas.'); return; }
+    if (filas.some((f) => f.operadorId === '' && f.lineas !== '')) { setError('Elige el operador de cada fila que tiene líneas.'); return; }
     setOcupado(true); setError('');
     try {
       // La fecha de fin de contrato (si la hubiera) se conserva tal cual
-      onGuardado(await empresasApi.guardarContratoActual(e.id, operadorId === '' ? null : operadorId, c.fin, lineas === '' ? null : Number(lineas)));
+      onGuardado(await empresasApi.guardarContratoActual(
+        e.id,
+        elegidas.map((f) => ({ operadorId: Number(f.operadorId), lineas: f.lineas === '' ? null : Number(f.lineas) })),
+        c.fin,
+        conCantidad ? null : total === '' ? null : Number(total),
+      ));
       setEditando(false);
     }
     catch (err) { setError(err instanceof ErrorApi ? err.message : 'No se pudo guardar'); }
     finally { setOcupado(false); }
   }
 
+  const disponibles = (actual: number | '') => catalogo.filter((o) => o.id === actual || !filas.some((f) => f.operadorId === o.id));
+
   return (
     <>
       <div style={{ height: 1, background: 'var(--linea)' }} />
       <div className="fila-acciones">
-        <h2 className="h2">Operador actual y líneas</h2>
-        {editable && !editando && <button type="button" className="boton-secundario" onClick={abrir}>{c.operadorId || c.lineas !== null ? 'Editar' : 'Registrar'}</button>}
+        <h2 className="h2">Operadores y líneas</h2>
+        {editable && !editando && <button type="button" className="boton-secundario" onClick={abrir}>{lista.length || c.lineas !== null ? 'Editar' : 'Registrar'}</button>}
       </div>
       {!editando && (
-        c.operador || c.lineas !== null ? (
-          <div className="rejilla-2">
-            <div className="dato"><span>Operador</span><b>{c.operador ?? 'Sin registrar'}</b></div>
-            <div className="dato"><span>Cantidad de líneas</span><b>{c.lineas === null ? 'Sin registrar' : c.lineas}</b></div>
+        lista.length || c.lineas !== null ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {lista.length > 0 ? (
+              <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {lista.map((o) => (
+                  <li key={o.operadorId} className="dato" style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+                    <span>{o.operador}</span>
+                    <b className="numeros">{o.lineas === null ? 'Líneas sin registrar' : `${o.lineas} ${o.lineas === 1 ? 'línea' : 'líneas'}`}</b>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="dato"><span>Operador</span><b>Sin registrar</b></div>
+            )}
+            <div className="dato"><span>Total de líneas</span><b>{c.lineas === null ? 'Sin registrar' : c.lineas}</b></div>
           </div>
         ) : (
-          <p style={{ margin: 0, color: 'var(--texto-suave)', lineHeight: 1.5 }}>¿Con qué operador está y cuántas líneas tiene hoy? Regístralo para priorizar esta empresa.</p>
+          <p style={{ margin: 0, color: 'var(--texto-suave)', lineHeight: 1.5 }}>¿Con qué operadores está y cuántas líneas tiene con cada uno? Regístralo para priorizar esta empresa.</p>
         )
       )}
       {editable && <RevisarLineas ruc={e.ruc} onAbierta={() => { if (!editando) abrir(); }} />}
       {editando && (
         <div className="bloque">
-          <div className="rejilla-2">
-            <div className="campo">
-              <label htmlFor="op-actual" className="etiqueta">Operador actual</label>
-              <select id="op-actual" className="entrada" value={operadorId} onChange={(ev) => setOperadorId(ev.target.value === '' ? '' : Number(ev.target.value))}>
-                <option value="">No sé</option>
-                {operadores.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
-              </select>
+          {filas.map((f, i) => (
+            <div key={i} className="rejilla-2" style={{ alignItems: 'end' }}>
+              <div className="campo">
+                <label htmlFor={`op-${i}`} className="etiqueta">Operador {filas.length > 1 ? i + 1 : ''}</label>
+                <select id={`op-${i}`} className="entrada" value={f.operadorId} onChange={(ev) => cambiar(i, { operadorId: ev.target.value === '' ? '' : Number(ev.target.value) })}>
+                  <option value="">{filas.length > 1 ? 'Elige…' : 'No sé'}</option>
+                  {disponibles(f.operadorId).map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
+                </select>
+              </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'end' }}>
+                <div className="campo" style={{ flex: 1 }}>
+                  <label htmlFor={`lin-${i}`} className="etiqueta">Líneas con este operador</label>
+                  <input id={`lin-${i}`} className="entrada numeros" inputMode="numeric" maxLength={5} value={f.lineas} placeholder="Ej. 10"
+                    onChange={(ev) => cambiar(i, { lineas: ev.target.value.replace(/\D/g, '').slice(0, 5) })} />
+                </div>
+                {filas.length > 1 && (
+                  <button type="button" className="boton-secundario" aria-label={`Quitar operador ${i + 1}`} title="Quitar"
+                    onClick={() => setFilas((fs) => fs.filter((_, j) => j !== i))}>✕</button>
+                )}
+              </div>
             </div>
-            <div className="campo">
-              <label htmlFor="lineas-actual" className="etiqueta">Cantidad de líneas</label>
-              <input id="lineas-actual" className="entrada numeros" inputMode="numeric" maxLength={5} value={lineas} placeholder="Ej. 25"
-                onChange={(ev) => setLineas(ev.target.value.replace(/\D/g, '').slice(0, 5))} />
+          ))}
+          {filas.length < 10 && (catalogo.length === 0 || filas.length < catalogo.length) && (
+            <div>
+              <button type="button" className="boton-secundario" onClick={() => setFilas((fs) => [...fs, { operadorId: '', lineas: '' }])}>+ Agregar otro operador</button>
             </div>
-          </div>
+          )}
+          {conCantidad ? (
+            <div className="dato"><span>Total de líneas</span><b className="numeros">{suma}</b></div>
+          ) : (
+            <div className="campo">
+              <label htmlFor="lineas-total" className="etiqueta">Total de líneas (si no sabes cuántas tiene con cada operador)</label>
+              <input id="lineas-total" className="entrada numeros" inputMode="numeric" maxLength={5} value={total} placeholder="Ej. 25"
+                onChange={(ev) => setTotal(ev.target.value.replace(/\D/g, '').slice(0, 5))} />
+            </div>
+          )}
           {error && <div className="alerta" role="alert">{error}</div>}
           <div className="fila-acciones" style={{ justifyContent: 'flex-end' }}>
             <button type="button" className="boton-secundario" onClick={() => setEditando(false)}>Cancelar</button>

@@ -102,7 +102,11 @@ export class EmpresasController {
   @Put(':id/contrato-actual')
   @RequierePermisos('INFO_COMERCIAL_VER')
   contratoActual(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ContratoActualDto, @UsuarioActual() s: SesionUsuario) {
-    return this.empresas.guardarContratoActual(id, dto.operadorId ?? null, dto.finContrato ?? null, dto.lineas ?? null, s);
+    const operadores = dto.operadores
+      ?? (dto.operadorId ? [{ operadorId: dto.operadorId, lineas: dto.lineas ?? null }] : []);
+    return this.empresas.guardarContratoActual(
+      id, operadores.map((o) => ({ operadorId: o.operadorId, lineas: o.lineas ?? null })), dto.finContrato ?? null, dto.lineas ?? null, s,
+    );
   }
 
   @Put(':id')

@@ -134,7 +134,9 @@ export class ExportacionService {
                 CASE c.origen WHEN 'BASE' THEN 'Base cargada' ELSE 'Prospección' END AS origen,
                 u.nombres || ' ' || u.apellidos AS asesor, eq.nombre AS equipo,
                 to_char(c.asignado_at AT TIME ZONE ${Z}, 'YYYY-MM-DD') AS asignada, to_char(c.ultima_gestion_at AT TIME ZONE ${Z}, 'YYYY-MM-DD') AS "ultimaGestion",
-                c.lineas_actuales AS lineas, opx.nombre AS operador
+                c.lineas_actuales AS lineas,
+                COALESCE((SELECT string_agg(o2.nombre || COALESCE(' ' || co.lineas, ''), '; ' ORDER BY co.lineas DESC NULLS LAST, co.created_at)
+                          FROM cliente_operadores co JOIN operadores o2 ON o2.id = co.operador_id WHERE co.cliente_id = c.id), opx.nombre) AS operador
                 ${f.contactos ? `, k1.nombre AS c1, k1.dni AS c1dni, k1.celular AS c1cel, k1.correo AS c1correo, k2.nombre AS c2, k2.celular AS c2cel, k2.correo AS c2correo` : ''}
          FROM clientes c
          LEFT JOIN distritos d ON d.id = c.distrito_id LEFT JOIN provincias pr ON pr.id = d.provincia_id LEFT JOIN departamentos dep ON dep.id = pr.departamento_id
