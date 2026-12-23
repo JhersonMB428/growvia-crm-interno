@@ -31,7 +31,7 @@ const REGLAS: Record<string, Regla> = {
   'DELETE /empresas/:id/personas/:contactoId': { accion: 'PERSONA_QUITAR', entidad: 'EMPRESA' },
   'POST /empresas/:id/medios': { accion: 'MEDIO_AGREGAR', entidad: 'EMPRESA', campos: ['tipo', 'valor'] },
   'PUT /empresas/:id/medios/:medioId': { accion: 'MEDIO_ESTADO', entidad: 'EMPRESA', campos: ['estado'] },
-  'PUT /empresas/:id/contrato-actual': { accion: 'EMPRESA_CONTRATO', entidad: 'EMPRESA', campos: ['operadorId', 'finContrato', 'lineas'] },
+  'PUT /empresas/:id/contrato-actual': { accion: 'EMPRESA_CONTRATO', entidad: 'EMPRESA', campos: ['operadores', 'operadorId', 'finContrato', 'lineas'] },
   'POST /gestiones': { accion: 'GESTION_REGISTRAR', entidad: 'EMPRESA', idDe: 'clienteId', campos: ['canal', 'resultado'] },
   'PUT /gestiones/:id/reprogramar': { accion: 'GESTION_REPROGRAMAR', entidad: 'GESTION' },
   'POST /negociaciones': { accion: 'NEGOCIACION_CREAR', entidad: 'EMPRESA', idDe: 'clienteId', campos: ['tipo'] },

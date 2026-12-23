@@ -24,6 +24,9 @@ const COLUMNAS_GENERALES = `
   CASE WHEN c.bloqueo_hasta > now() THEN c.bloqueo_hasta END AS "bloqueoHasta",
   c.ultimo_asesor_id AS "ultimoAsesorId",
   c.lineas_actuales AS "lineasActuales", opx.nombre AS "operadorActual",
+  -- Todos sus operadores ("Claro 10 · Movistar 5"); el resumen de arriba es el que tiene más líneas
+  (SELECT string_agg(o2.nombre || COALESCE(' ' || co.lineas, ''), ' · ' ORDER BY co.lineas DESC NULLS LAST, co.created_at)
+   FROM cliente_operadores co JOIN operadores o2 ON o2.id = co.operador_id WHERE co.cliente_id = c.id) AS "operadores",
   c.sunat_estado AS "sunatEstado", c.sunat_condicion AS "sunatCondicion", c.sunat_consultado_at AS "sunatConsultadoAt",
   -- Estructura completa (Ann): qué le falta a la empresa (vacío = completa)
   (SELECT ARRAY_REMOVE(ARRAY[
@@ -164,6 +167,12 @@ export class EmpresasService {
               c.lineas_actuales AS lineas,
               (c.fin_contrato_actual - (now() AT TIME ZONE 'America/Lima')::date)::int AS dias
        FROM clientes c LEFT JOIN operadores op ON op.id = c.operador_actual_id WHERE c.id = $1`, [id],
+    );
+    // Una empresa puede tener líneas con varios operadores
+    contratoActual.operadores = await this.db.query(
+      `SELECT co.operador_id AS "operadorId", o.nombre AS operador, co.lineas
+       FROM cliente_operadores co JOIN operadores o ON o.id = co.operador_id
+       WHERE co.cliente_id = $1 ORDER BY co.lineas DESC NULLS LAST, co.created_at`, [id],
     );
     const [{ prorrogada }] = await this.db.query(`SELECT prorrogada FROM clientes WHERE id = $1`, [id]);
     const historial = await this.db.query(
@@ -336,16 +345,20 @@ export class EmpresasService {
   }
 
   // ───────────── Contrato con su operador actual (asesor a cargo o back office) ─────────────
-  async guardarContratoActual(id: string, operadorId: number | null, fin: string | null, lineas: number | null, sesion: SesionUsuario) {
+  async guardarContratoActual(
+    id: string, operadores: { operadorId: number; lineas: number | null }[], fin: string | null, lineasTotal: number | null, sesion: SesionUsuario,
+  ) {
     const [e] = await this.db.query(`SELECT asesor_id AS "asesorId" FROM clientes WHERE id = $1`, [id]);
     if (!e) throw new NotFoundException('La empresa no existe');
     const esDueno = e.asesorId === sesion.sub && sesion.permisos.includes('PROSPECTO_CREAR');
     if (!esDueno && !sesion.permisos.includes('EMPRESA_EDITAR')) {
       throw new ForbiddenException('Solo el asesor a cargo o back office pueden editar este dato');
     }
-    if (operadorId !== null) {
-      const [op] = await this.db.query(`SELECT 1 FROM operadores WHERE id = $1`, [operadorId]);
-      if (!op) throw new BadRequestException('El operador elegido no existe');
+    const ids = operadores.map((o) => o.operadorId);
+    if (new Set(ids).size !== ids.length) throw new BadRequestException('Cada operador va una sola vez; suma sus líneas en una fila');
+    if (ids.length) {
+      const [{ n }] = await this.db.query(`SELECT count(*)::int AS n FROM operadores WHERE id = ANY($1)`, [ids]);
+      if (n !== ids.length) throw new BadRequestException('Uno de los operadores elegidos no existe');
     }
     if (fin !== null) {
       const [{ ok }] = await this.db.query(
@@ -353,10 +366,23 @@ export class EmpresasService {
       );
       if (!ok) throw new BadRequestException('La fecha de fin de contrato debe estar entre hace un año y dentro de cinco años');
     }
-    await this.db.query(
-      `UPDATE clientes SET operador_actual_id = $1, fin_contrato_actual = $2, lineas_actuales = $4, updated_at = now() WHERE id = $3`,
-      [operadorId, fin, id, lineas],
-    );
+    const suma = operadores.some((o) => o.lineas !== null) ? operadores.reduce((t, o) => t + (o.lineas ?? 0), 0) : null;
+    if (suma !== null && suma > 10000) throw new BadRequestException('El total de líneas no puede pasar de 10 000');
+    await this.db.transaction(async (tx) => {
+      await tx.query(`DELETE FROM cliente_operadores WHERE cliente_id = $1 AND NOT (operador_id = ANY($2::smallint[]))`, [id, ids]);
+      for (const o of operadores) {
+        await tx.query(
+          `INSERT INTO cliente_operadores (cliente_id, operador_id, lineas) VALUES ($1, $2, $3)
+           ON CONFLICT (cliente_id, operador_id) DO UPDATE SET lineas = EXCLUDED.lineas`, [id, o.operadorId, o.lineas],
+        );
+      }
+      // Total: la suma por operador; si ninguno tiene cantidad, la que se escribió como total
+      await tx.query(
+        `UPDATE clientes SET fin_contrato_actual = $2, lineas_actuales = $3, operador_actual_id = NULL, updated_at = now() WHERE id = $1`,
+        [id, fin, suma ?? lineasTotal],
+      );
+      await tx.query(`SELECT resumir_operadores($1)`, [id]);
+    });
     return this.detalle(id, sesion);
   }
 
@@ -478,7 +504,7 @@ export class EmpresasService {
     }
     if (f.estado) { p.push(f.estado); where.push(`c.estado = $${p.length}`); }
     if (f.distritoId) { p.push(f.distritoId); where.push(`c.distrito_id = $${p.length}`); }
-    if (f.operadorId) { p.push(f.operadorId); where.push(`c.operador_actual_id = $${p.length}`); }
+    if (f.operadorId) { p.push(f.operadorId); where.push(`EXISTS (SELECT 1 FROM cliente_operadores co WHERE co.cliente_id = c.id AND co.operador_id = $${p.length})`); }
     if (f.lineasMin) { p.push(f.lineasMin); where.push(`c.lineas_actuales >= $${p.length}`); }
     const filtro = where.length ? `WHERE ${where.join(' AND ')}` : '';
 

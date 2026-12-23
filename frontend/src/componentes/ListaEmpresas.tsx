@@ -27,7 +27,7 @@ export function ListaEmpresas({ datos, cargando, vacio, accion, tituloAccion = '
             <Link to={`/empresas/${e.id}`} className="lista__enlace recortar">{e.razonSocial}</Link>
             <span className="lista__detalle">
               {e.lineasActuales !== null ? `${e.lineasActuales} ${e.lineasActuales === 1 ? 'línea' : 'líneas'}` : 'Líneas sin registrar'}
-              {e.operadorActual && ` · ${e.operadorActual}`}
+              {(e.operadores || e.operadorActual) && ` · ${e.operadores || e.operadorActual}`}
               {!e.datosCompletos && (
                 <span className="lista__incompleta" title={`Completa en la ficha: ${(e.datosFaltantes ?? []).join(', ')}`}>
                   Falta: {e.datosFaltantes?.length ? e.datosFaltantes.join(', ') : 'datos'}

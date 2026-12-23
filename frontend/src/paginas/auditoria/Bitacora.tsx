@@ -28,7 +28,11 @@ function detalle(r: RegistroBitacora): string {
     case 'EMPRESA_REASIGNAR': return r.otroUsuario ? `a ${r.otroUsuario}` : '';
     case 'EMPRESA_CORREGIR': return String(d.razonSocial ?? '');
     case 'EMPRESA_CREAR': return `RUC ${d.ruc ?? ''}`;
-    case 'EMPRESA_CONTRATO': return d.finContrato ? `Vence el ${diaLargo(String(d.finContrato))}` : 'Sin fecha';
+    case 'EMPRESA_CONTRATO': {
+      const n = Array.isArray(d.operadores) ? d.operadores.length : null;
+      const ops = n === null ? '' : n === 0 ? 'Sin operador · ' : `${n} ${n === 1 ? 'operador' : 'operadores'} · `;
+      return ops + (d.finContrato ? `Vence el ${diaLargo(String(d.finContrato))}` : 'Sin fecha');
+    }
     case 'NEGOCIACION_CERRAR': return d.resultado === 'GANADA' ? 'Ganada' : `Perdida${d.motivoPerdida ? `: ${d.motivoPerdida}` : ''}`;
     case 'NEGOCIACION_ETAPA': return TEXTO_ETAPA[d.etapa as Etapa] ?? '';
     case 'NEGOCIACION_PERDER': return String(d.motivoPerdida ?? '');

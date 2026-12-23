@@ -51,7 +51,10 @@ interface Extras {
   personas?: (ContactoBase & { cargo: string | null; origen: 'SUNAT' | 'BASE' })[];
   telefonos?: string[];
   correos?: string[];
+  /** Operadores con los que tiene líneas (columna OPERADOR: "Claro 10; Movistar 5") */
+  operadores?: OperadorFila[];
 }
+type OperadorFila = { operadorId: number; lineas: number | null };
 interface FilaValida {
   fila: number; ruc: string; razon: string; distritoId: string | null; lineas: number | null; operadorId: number | null;
   contactos: ContactoBase[];
@@ -65,6 +68,8 @@ interface Cambios { completa: string[]; diferencias: { campo: string; crm: strin
 /** Datos actuales de una empresa del CRM, para comparar con la base */
 interface FotoCrm {
   id: string; ruc: string; razon: string; distritoId: string | null; lineas: number | null; operadorId: number | null; asesor: string | null;
+  /** Operadores que el CRM ya tiene para la empresa */
+  operadores: OperadorFila[];
   contactos: (ContactoBase & { posicion: number })[];
   medios: string[];
 }
@@ -76,6 +81,10 @@ const mismoTexto = (a: string | null, b: string | null) => {
   const n = (t: string | null) => normal(t).replace(/\./g, '').replace(/[^A-Z0-9 ]/g, ' ').split(' ').filter(Boolean).sort().join(' ');
   return n(a) === n(b);
 };
+
+/** Operadores de una fila de la base (cargas anteriores guardaban uno solo en operadorId) */
+const operadoresDe = (f: Pick<FilaValida, 'lineas' | 'operadorId' | 'extras'>): OperadorFila[] =>
+  f.extras?.operadores?.length ? f.extras.operadores : f.operadorId ? [{ operadorId: f.operadorId, lineas: f.lineas }] : [];
 
 /**
  * Compara una fila de la base con la empresa del CRM:
@@ -92,8 +101,26 @@ function comparar(f: Pick<FilaValida, 'razon' | 'distritoId' | 'lineas' | 'opera
   };
   campo('Razón social', f.razon, c.razon, (v) => v, (a, b) => mismoTexto(a, b));
   campo('Ubicación', f.distritoId, c.distritoId, n.distrito);
-  campo('Cantidad de líneas', f.lineas, c.lineas, (v) => String(v));
-  campo('Operador', f.operadorId, c.operadorId, n.operador);
+  // Si ambos tienen líneas por operador, el total sale de esa lista (se compara abajo)
+  if (!(c.operadores.some((k) => k.lineas !== null) && operadoresDe(f).some((b) => b.lineas !== null))) {
+    campo('Cantidad de líneas', f.lineas, c.lineas, (v) => String(v));
+  }
+  // Operadores: se comparan como lista ("Claro 10 · Movistar 5")
+  const deBase = operadoresDe(f);
+  if (deBase.length) {
+    const texto = (l: OperadorFila[]) => l.map((o) => `${n.operador(o.operadorId)}${o.lineas === null ? '' : ` ${o.lineas}`}`).join(' · ');
+    if (!c.operadores.length) completa.push(`Operador: ${texto(deBase)}`);
+    else {
+      const faltan = deBase.filter((b) => !c.operadores.some((k) => k.operadorId === b.operadorId));
+      const distintos = deBase.filter((b) => c.operadores.some((k) => k.operadorId === b.operadorId && b.lineas !== null && k.lineas !== null && k.lineas !== b.lineas));
+      const sinLineas = deBase.filter((b) => c.operadores.some((k) => k.operadorId === b.operadorId && k.lineas === null && b.lineas !== null));
+      if (distintos.length || (faltan.length && c.operadores.some((k) => !deBase.some((b) => b.operadorId === k.operadorId)))) {
+        diferencias.push({ campo: 'Operadores', crm: texto(c.operadores), base: texto(deBase) });
+      } else if (faltan.length || sinLineas.length) {
+        completa.push(`Operador: ${texto([...faltan, ...sinLineas])}`);
+      }
+    }
+  }
 
   const [rb, ob] = f.contactos;
   const rc = c.contactos.find((k) => k.posicion === 1);
@@ -159,6 +186,37 @@ function leerExtras(d: Record<string, string>): Extras {
   return extras;
 }
 
+/**
+ * Columna OPERADOR: uno o varios operadores, cada uno con sus líneas si se saben.
+ *   "Claro"                   → Claro, con la cantidad de la columna CANTIDAD DE LÍNEAS
+ *   "Claro 10; Movistar 5"    → dos operadores; el total es la suma (15)
+ * Se separan con ; / + , salto de línea o " y ".
+ */
+function leerOperadores(texto: string | undefined, catalogo: Map<string, number>, lineasColumna: number | null):
+  { lista: OperadorFila[]; lineas: number | null; operadorId: number | null } | { error: string } {
+  const partes = String(texto ?? '').split(/\s*(?:;|\/|\+|,|\n|\s+y\s+)\s*/i).map((t) => normal(t)).filter(Boolean);
+  const lista: OperadorFila[] = [];
+  for (const parte of partes) {
+    const m = parte.match(/^(.*?)[\s:(\-=]*(\d[\d.]*)?\s*(?:LINEAS?|LIN\.?)?\)?$/);
+    const nombre = (m?.[1] ?? parte).trim();
+    const id = catalogo.get(nombre);
+    if (!id) return { error: `Operador no reconocido: "${nombre || parte}". Usa ${[...catalogo.keys()].map((o) => o.charAt(0) + o.slice(1).toLowerCase()).join(', ')} (varios así: "Claro 10; Movistar 5") o déjalo vacío` };
+    if (lista.some((o) => o.operadorId === id)) return { error: `El operador ${nombre.charAt(0) + nombre.slice(1).toLowerCase()} está repetido en la columna Operador` };
+    const n = m?.[2] ? Number(m[2].replace(/\./g, '')) : null;
+    if (n !== null && (!Number.isInteger(n) || n > 10000)) return { error: `Cantidad de líneas no válida para ${nombre.charAt(0) + nombre.slice(1).toLowerCase()}` };
+    lista.push({ operadorId: id, lineas: n });
+  }
+  if (lista.length > 10) return { error: 'Máximo 10 operadores por empresa' };
+  // Un solo operador sin cantidad: sus líneas son las de la columna CANTIDAD DE LÍNEAS
+  if (lista.length === 1 && lista[0].lineas === null) lista[0].lineas = lineasColumna;
+  const conCantidad = lista.filter((o) => o.lineas !== null);
+  const lineas = conCantidad.length ? conCantidad.reduce((t, o) => t + (o.lineas ?? 0), 0) : lineasColumna;
+  if (lineas !== null && lineas > 10000) return { error: 'El total de líneas no puede pasar de 10 000' };
+  // El operador principal (resumen) es el que tiene más líneas
+  const principal = [...lista].sort((a, b) => (b.lineas ?? -1) - (a.lineas ?? -1))[0];
+  return { lista, lineas, operadorId: principal?.operadorId ?? null };
+}
+
 interface FilaError { fila: number; ruc: string | null; motivo: Motivo; detalle: string; datos: Record<string, string> }
 
 /**
@@ -180,8 +238,11 @@ export class BasesService {
     const hoja = libro.addWorksheet('Empresas');
     hoja.addRow(PLANTILLA);
     hoja.addRow(['20601234567', 'Ejemplo S.A.C.', 'Juan Pérez Rojas', '41234567', '987654321', 'jperez@ejemplo.pe', 'Lima', 'Lima', 'Miraflores', 25, 'Movistar']);
+    // Con varios operadores: cada uno con sus líneas; la cantidad total se suma sola
+    hoja.addRow(['20609876543', 'Ejemplo Dos S.A.C.', 'Ana Torres Díaz', '40123456', '014445566', 'atorres@ejemplo.pe', 'Lima', 'Lima', 'San Isidro', '', 'Claro 10; Movistar 5']);
     hoja.getRow(1).font = { bold: true };
-    hoja.columns.forEach((c, i) => { c.width = [14, 34, 30, 12, 13, 28, 14, 14, 18, 18, 14][i] ?? 16; });
+    hoja.getCell('K1').note = 'Uno o varios operadores. Varios: "Claro 10; Movistar 5" (cada uno con sus líneas; el total se suma solo). Uno solo: "Claro" y sus líneas en Cantidad de líneas.';
+    hoja.columns.forEach((c, i) => { c.width = [14, 34, 30, 12, 13, 28, 14, 14, 18, 18, 24][i] ?? 16; });
     // RUC, DNI y teléfono como texto (que Excel no les quite los ceros ni los vuelva notación científica)
     for (const col of [1, 4, 5]) hoja.getColumn(col).numFmt = '@';
     return Buffer.from(await libro.xlsx.writeBuffer());
@@ -285,7 +346,11 @@ export class BasesService {
     const muestra = await this.db.query(
       `SELECT f.fila, f.ruc, f.razon_social AS "razonSocial", di.nombre AS distrito, pr.nombre AS provincia,
               jsonb_array_length(f.contactos) + jsonb_array_length(COALESCE(f.extras->'personas', '[]')) AS contactos, f.contactos->0->>'nombre' AS representante,
-              f.lineas, op.nombre AS operador
+              f.lineas,
+              COALESCE((SELECT string_agg(o2.nombre || COALESCE(' ' || (x.v->>'lineas'), ''), ' · ' ORDER BY x.n)
+                        FROM jsonb_array_elements(COALESCE(f.extras->'operadores', '[]')) WITH ORDINALITY x(v, n)
+                        JOIN operadores o2 ON o2.id = (x.v->>'operadorId')::int),
+                       op.nombre) AS operador
        FROM lote_filas f LEFT JOIN distritos di ON di.id = f.distrito_id LEFT JOIN provincias pr ON pr.id = di.provincia_id
        LEFT JOIN operadores op ON op.id = f.operador_id
        WHERE f.lote_id = $1 AND f.cliente_id IS NULL ORDER BY f.fila LIMIT 20`, [id],
@@ -353,6 +418,21 @@ export class BasesService {
       );
       const n = creadas[0].n as number;
 
+      // Operadores de las empresas nuevas (uno o varios, cada uno con sus líneas)
+      await tx.query(
+        `INSERT INTO cliente_operadores (cliente_id, operador_id, lineas)
+         SELECT c.id, o.op, o.lin
+         FROM lote_filas f JOIN clientes c ON c.ruc = f.ruc AND c.lote_id = $1
+         CROSS JOIN LATERAL (
+           SELECT x."operadorId"::smallint AS op, x.lineas::smallint AS lin
+           FROM jsonb_to_recordset(COALESCE(f.extras->'operadores', '[]')) AS x("operadorId" int, lineas int)
+           UNION ALL
+           SELECT f.operador_id, f.lineas WHERE f.operador_id IS NOT NULL AND jsonb_array_length(COALESCE(f.extras->'operadores', '[]')) = 0
+         ) o
+         WHERE f.lote_id = $1 AND f.cliente_id IS NULL
+         ON CONFLICT DO NOTHING`, [id],
+      );
+
       // Más personas, teléfonos y correos de las empresas nuevas
       const nuevasConExtras: { clienteId: string; contactos: ContactoBase[]; extras: Extras }[] = await tx.query(
         `SELECT c.id AS "clienteId", f.contactos, f.extras FROM lote_filas f JOIN clientes c ON c.ruc = f.ruc AND c.lote_id = $1
@@ -418,6 +498,34 @@ export class BasesService {
         [c.id, razon, distritoId, lineas, operadorId],
       );
       cambio = true;
+    }
+
+    // Operadores: los que el CRM no tiene se agregan; si difieren las líneas, decide la regla.
+    // Con la regla BASE, la lista de la base reemplaza a la del CRM.
+    const deBase = operadoresDe(f);
+    if (deBase.length) {
+      let tocado = false;
+      if (usarBase && c.operadores.length) {
+        const quitar = c.operadores.filter((k) => !deBase.some((b) => b.operadorId === k.operadorId)).map((k) => k.operadorId);
+        if (quitar.length) {
+          await tx.query(`DELETE FROM cliente_operadores WHERE cliente_id = $1 AND operador_id = ANY($2::smallint[])`, [c.id, quitar]);
+          tocado = true;
+        }
+      }
+      for (const b of deBase) {
+        const k = c.operadores.find((x) => x.operadorId === b.operadorId);
+        if (!k) {
+          await tx.query(`INSERT INTO cliente_operadores (cliente_id, operador_id, lineas) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, [c.id, b.operadorId, b.lineas]);
+          tocado = true;
+        } else {
+          const nuevas = elegir(b.lineas, k.lineas);
+          if (nuevas !== k.lineas) {
+            await tx.query(`UPDATE cliente_operadores SET lineas = $3 WHERE cliente_id = $1 AND operador_id = $2`, [c.id, b.operadorId, nuevas]);
+            tocado = true;
+          }
+        }
+      }
+      if (tocado) { await tx.query(`SELECT resumir_operadores($1)`, [c.id]); cambio = true; }
     }
 
     const guardar = async (k: ContactoBase, posicion: 1 | 2, actual?: ContactoBase) => {
@@ -641,13 +749,14 @@ export class BasesService {
       if (lineas !== null && (!Number.isInteger(lineas) || lineas < 0 || lineas > 10000)) {
         err('DATO_INVALIDO', 'La cantidad de líneas debe ser un número entero entre 0 y 10 000', ruc); continue;
       }
-      const textoOperador = normal(datos.operador);
-      const operadorId = textoOperador ? operadores.get(textoOperador) ?? null : null;
-      if (textoOperador && !operadorId) {
-        err('DATO_INVALIDO', `Operador no reconocido: "${datos.operador}". Usa ${[...operadores.keys()].map((o) => o.charAt(0) + o.slice(1).toLowerCase()).join(', ')} o déjalo vacío`, ruc); continue;
-      }
+      const ops = leerOperadores(datos.operador, operadores, lineas);
+      if ('error' in ops) { err('DATO_INVALIDO', ops.error, ruc); continue; }
+      const extras = leerExtras(datos);
+      if (ops.lista.length) extras.operadores = ops.lista;
 
-      const nueva: FilaValida = { fila, ruc, razon: razon.slice(0, 200), distritoId: distrito, contactos, extras: leerExtras(datos), lineas, operadorId, clienteId: null, cambios: null };
+      const nueva: FilaValida = {
+        fila, ruc, razon: razon.slice(0, 200), distritoId: distrito, contactos, extras, lineas: ops.lineas, operadorId: ops.operadorId, clienteId: null, cambios: null,
+      };
       // Ya está en el CRM: no se repite; se ve qué datos completa y en cuáles difiere
       const foto = enCrm.get(ruc);
       if (foto) {
@@ -666,6 +775,8 @@ export class BasesService {
     if (!rucs.length) return new Map();
     const filas: FotoCrm[] = await db.query(
       `SELECT c.id, c.ruc, c.razon_social AS razon, c.distrito_id AS "distritoId", c.lineas_actuales AS lineas, c.operador_actual_id AS "operadorId",
+              COALESCE((SELECT jsonb_agg(jsonb_build_object('operadorId', co.operador_id, 'lineas', co.lineas) ORDER BY co.lineas DESC NULLS LAST, co.created_at)
+                        FROM cliente_operadores co WHERE co.cliente_id = c.id), '[]') AS operadores,
               CASE WHEN u.id IS NULL THEN NULL ELSE u.nombres || ' ' || u.apellidos END AS asesor,
               COALESCE((SELECT jsonb_agg(jsonb_build_object('nombre', k.nombre, 'celular', k.celular, 'correo', k.correo, 'dni', k.dni, 'posicion', k.posicion)
                                           ORDER BY k.posicion) FROM contactos k WHERE k.cliente_id = c.id), '[]') AS contactos,
